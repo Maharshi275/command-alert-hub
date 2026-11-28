@@ -49,7 +49,10 @@ public class Hub {
             catch (Exception ex) { emitters.remove(e); }
         }
     }
-
+    
+    public void announceLogout(String username, String keepSid, String reason) {
+        push("logout", Map.of("username", username, "keep", keepSid, "reason", reason));
+    }
     // ---- commands ----
     public Domain.Cmd submit(Long deviceId, String name, String user) {
         var d = devices.findById(deviceId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

@@ -3,7 +3,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API ?? '';
 type Role = 'ADMIN' | 'OPERATOR' | 'VIEWER';
-type Auth = { token: string; role: Role; username: string };
+type Auth = { token: string; role: Role; username: string; sid: string };
 type Device = { id: number; name: string; online: boolean; allowedCommands: string; lastStats?: string };
 type Cmd = { id: number; deviceId: number; name: string; status: string; output?: string; requestedBy?: string };
 type Ev = { id: number; deviceId: number; severity: string; message: string; createdAt: string };
@@ -28,19 +28,23 @@ function Rail({ status }: { status: string }) {
   );
 }
 
-function Login({ onAuth }: { onAuth: (a: Auth) => void }) {
+function Login({ onAuth, notice }: { onAuth: (a: Auth) => void; notice: string }) {
   const [err, setErr] = useState('');
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setErr('');
     const f = new FormData(e.currentTarget);
-    const r = await fetch(`${API}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: f.get('u'), password: f.get('p') }) });
-    if (!r.ok) return setErr(errText(await r.text()) || 'Sign in failed');
-    onAuth(await r.json());
+    try {
+      const r = await fetch(`${API}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: f.get('u'), password: f.get('p') }) });
+      if (!r.ok) return setErr(errText(await r.text()) || (r.status === 401 ? 'Wrong username or password' : `Sign in failed (${r.status})`));
+      onAuth(await r.json());
+    } catch { setErr('Cannot reach the server. Check your connection and try again.'); }
   };
   return (
     <form className="login" onSubmit={submit}>
       <h1>Command and Alert Hub</h1>
+      {notice && <div className="notice" role="status">{notice}</div>}
       <input name="u" placeholder="Username" autoComplete="username" required />
       <input name="p" type="password" placeholder="Password" autoComplete="current-password" required />
       {err && <div className="err" role="alert">{err}</div>}
@@ -59,6 +63,7 @@ export default function Page() {
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState('');
   const [newToken, setNewToken] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     const s = localStorage.getItem('hub-auth');
@@ -67,14 +72,18 @@ export default function Page() {
     navigator.serviceWorker?.register('/sw.js').catch(() => {});
   }, []);
 
-  const login = (a: Auth) => { localStorage.setItem('hub-auth', JSON.stringify(a)); setAuth(a); };
-  const logout = useCallback(() => { localStorage.removeItem('hub-auth'); setAuth(null); }, []);
+  const login = (a: Auth) => { localStorage.setItem('hub-auth', JSON.stringify(a)); setNotice(''); setAuth(a); };
+    const logout = useCallback((msg?: unknown) => { localStorage.removeItem('hub-auth'); setAuth(null); setNotice(typeof msg === 'string' ? msg : ''); }, []);
   const isAdmin = auth?.role === 'ADMIN';
   const canRun = auth?.role !== 'VIEWER';
 
   const call = useCallback(async (path: string, init: RequestInit = {}) => {
     const r = await fetch(API + path, { ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth?.token}` } });
-    if (r.status === 401) { logout(); throw new Error('Session expired, please sign in again'); }
+    if (r.status === 401) {
+      const why = /error_description="([^"]+)"/.exec(r.headers.get('WWW-Authenticate') ?? '')?.[1];
+      logout(why ?? 'Your session expired. Please sign in again.');
+      throw new Error(why ?? 'Session expired');
+    }
     const t = await r.text();
     if (!r.ok) throw new Error(errText(t) || (r.status === 403 ? 'Your role cannot do this' : r.statusText));
     return t ? JSON.parse(t) : null;
@@ -89,6 +98,7 @@ export default function Page() {
     if (isAdmin) guard(call('/api/users').then(setUsers));
     const es = new EventSource(`${API}/api/stream?access_token=${encodeURIComponent(auth.token)}`);
     const data = (m: Event) => JSON.parse((m as MessageEvent).data);
+    es.addEventListener('logout', (m) => { const ev = data(m); if (ev.username === auth.username && ev.keep !== auth.sid) logout(ev.reason); });
     es.addEventListener('device', (m) => { const d: Device = data(m); setDevices((l) => (l.some((x) => x.id === d.id) ? l.map((x) => (x.id === d.id ? d : x)) : [...l, d])); });
     es.addEventListener('command', (m) => setCmds((l) => upsert(l, data(m) as Cmd, 30)));
     es.addEventListener('event', (m) => setEvents((l) => upsert(l, data(m) as Ev)));
@@ -97,7 +107,7 @@ export default function Page() {
   }, [auth, call, isAdmin]);
 
   if (!ready) return null;
-  if (!auth) return <Login onAuth={login} />;
+    if (!auth) return <Login onAuth={login} notice={notice} />;
 
   const nameOf = (id: number) => devices.find((d) => d.id === id)?.name ?? `Device ${id}`;
   const agentUrl = (API || window.location.origin).replace(/^http/, 'ws') + '/agent';
@@ -125,6 +135,7 @@ export default function Page() {
       <nav className="side">
         <div className="brand">Command and Alert Hub</div>
         {tabs.map(([k, label]) => <button key={k} className={`tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{label}</button>)}
+                <button className="tab only-mobile" onClick={logout}>Sign out</button>
         <div className="me">
           {auth.username} <span className="badge">{auth.role.toLowerCase()}</span><br />
           <button style={{ marginTop: 8 }} onClick={logout}>Sign out</button>

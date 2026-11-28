@@ -43,6 +43,7 @@ public class Domain {
         @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
         @Column(unique = true) public String username;
         @JsonIgnore public String passwordHash;
-        public String role;                          // ADMIN | OPERATOR | VIEWER
+        public String role;   
+        @JsonIgnore public String sessionId;         // the one active login for this user                       // ADMIN | OPERATOR | VIEWER
     }
 }

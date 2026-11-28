@@ -33,7 +33,7 @@ public class Agent {
     static void runOnce() throws Exception {
         var closed = new CompletableFuture<Void>();
         var ws = HttpClient.newHttpClient().newWebSocketBuilder()
-                .header("Authorization", "Bearer " + cfg.getProperty("token"))
+                .header("X-Device-Token", cfg.getProperty("token").trim())
                 .buildAsync(URI.create(cfg.getProperty("hub.url")), new Listener(closed))
                 .get(10, TimeUnit.SECONDS);
         var heartbeat = Executors.newSingleThreadScheduledExecutor();

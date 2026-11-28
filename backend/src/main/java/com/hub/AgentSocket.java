@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.*;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-/** WebSocket endpoint /agent. Agents connect OUTBOUND with "Authorization: Bearer <device token>". */
+/** WebSocket endpoint /agent. Agents connect OUTBOUND with the header "X-Device-Token: <device token>" (not Authorization, which the JWT filter would reject). */
 @Component
 public class AgentSocket extends TextWebSocketHandler {
     private final Hub hub;
@@ -15,8 +15,8 @@ public class AgentSocket extends TextWebSocketHandler {
     public AgentSocket(Hub hub, Repos.Devices devices, ObjectMapper om) { this.hub = hub; this.devices = devices; this.om = om; }
 
     @Override public void afterConnectionEstablished(WebSocketSession s) throws Exception {
-        String auth = s.getHandshakeHeaders().getFirst("Authorization");
-        var dev = (auth != null && auth.startsWith("Bearer ")) ? devices.findByToken(auth.substring(7)) : java.util.Optional.<Domain.Device>empty();
+        String token = s.getHandshakeHeaders().getFirst("X-Device-Token");
+        var dev = token != null ? devices.findByToken(token.trim()) : java.util.Optional.<Domain.Device>empty();
         if (dev.isEmpty()) { s.close(CloseStatus.POLICY_VIOLATION); return; }
         s.getAttributes().put("deviceId", dev.get().id);
         hub.connected(dev.get(), s);

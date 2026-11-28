@@ -28,6 +28,11 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 /** Stateless JWT auth with three roles: ADMIN (everything), OPERATOR (run commands), VIEWER (read-only). */
 @Configuration
@@ -39,19 +44,26 @@ class SecurityConfig {
     @Bean JwtEncoder jwtEncoder(SecretKey k) { return new NimbusJwtEncoder(new ImmutableSecret<>(k)); }
     @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
 
-    @Bean SecurityFilterChain chain(HttpSecurity http) throws Exception {
+    @Bean SecurityFilterChain chain(HttpSecurity http, Repos.Users users) throws Exception {
         var resolver = new DefaultBearerTokenResolver();
         resolver.setAllowUriQueryParameter(true);              // EventSource cannot send headers
-        var authorities = new JwtGrantedAuthoritiesConverter();
-        authorities.setAuthoritiesClaimName("role");
-        authorities.setAuthorityPrefix("ROLE_");
-        var converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(authorities);
+        // var authorities = new JwtGrantedAuthoritiesConverter();
+        // authorities.setAuthoritiesClaimName("role");
+        // authorities.setAuthorityPrefix("ROLE_");
+        // var converter = new JwtAuthenticationConverter();
+        // converter.setJwtGrantedAuthoritiesConverter(authorities);
+        Converter<Jwt, AbstractAuthenticationToken> converter = jwt -> {
+            var u = users.findByUsername(jwt.getSubject())
+                    .orElseThrow(() -> new InvalidBearerTokenException("You were signed out because your account was removed."));
+            if (!Objects.equals(u.sessionId, jwt.getClaimAsString("sid")))
+                throw new InvalidBearerTokenException("You were signed out because your account was signed in on another device.");
+            return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + u.role)), u.username);
+        };
 
         http.csrf(c -> c.disable()).cors(Customizer.withDefaults())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
-                .requestMatchers("/agent", "/api/auth/login", "/api/ingest").permitAll()   // agent + ingest use device tokens
+                .requestMatchers("/agent", "/api/auth/login", "/api/ingest", "/error").permitAll()  // agent + ingest use device tokens
                 .requestMatchers(HttpMethod.POST, "/api/devices/*/commands").hasAnyRole("ADMIN", "OPERATOR")
                 .requestMatchers(HttpMethod.POST, "/api/devices").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/devices/*").hasRole("ADMIN")
@@ -72,19 +84,24 @@ public class Auth {
     private final Repos.Users users;
     private final PasswordEncoder encoder;
     private final JwtEncoder jwt;
+    private final Hub hub;
 
-    public Auth(Repos.Users users, PasswordEncoder encoder, JwtEncoder jwt) { this.users = users; this.encoder = encoder; this.jwt = jwt; }
+    public Auth(Repos.Users users, PasswordEncoder encoder, JwtEncoder jwt, Hub hub) { this.users = users; this.encoder = encoder; this.jwt = jwt; this.hub = hub; }
 
     @PostMapping("/auth/login")
     public Map<String, String> login(@RequestBody Login b) {
         var u = users.findByUsername(b.username())
                 .filter(x -> encoder.matches(b.password(), x.passwordHash))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong username or password"));
+        String sid = UUID.randomUUID().toString();
+        u.sessionId = sid;                                    // this login replaces any older one
+        users.save(u);
+        hub.announceLogout(u.username, sid, "You were signed out because your account was signed in on another device.");
         var now = Instant.now();
-        var claims = JwtClaimsSet.builder().subject(u.username).claim("role", u.role)
+        var claims = JwtClaimsSet.builder().subject(u.username).claim("role", u.role).claim("sid", sid)
                 .issuedAt(now).expiresAt(now.plus(12, ChronoUnit.HOURS)).build();
         String token = jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
-        return Map.of("token", token, "role", u.role, "username", u.username);
+        return Map.of("token", token, "role", u.role, "username", u.username, "sid", sid);
     }
 
     @GetMapping("/users") public List<Domain.User> list() { return users.findAll(); }
@@ -105,6 +122,7 @@ public class Auth {
         users.findById(id).ifPresent(u -> {
             if (u.username.equals(me.getName())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot delete your own account");
             users.delete(u);
+            hub.announceLogout(u.username, "", "You were signed out because your account was removed.");
         });
     }
 }
