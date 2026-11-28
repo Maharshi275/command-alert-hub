@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: hub
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?set DB_PASSWORD in .env}"
+    volumes: [dbdata:/var/lib/postgresql/data]
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/hub
+      SPRING_DATASOURCE_USERNAME: hub
+      SPRING_DATASOURCE_PASSWORD: "${DB_PASSWORD}"
+      HUB_JWT_SECRET: "${HUB_JWT_SECRET:?set HUB_JWT_SECRET in .env (32+ chars)}"
+      HUB_ADMIN_PASSWORD: "${HUB_ADMIN_PASSWORD:?set HUB_ADMIN_PASSWORD in .env}"
+      HUB_WEBHOOK_URL: "${HUB_WEBHOOK_URL:-}"
+    depends_on: [db]
+    restart: unless-stopped
+  dashboard:
+    build: ./dashboard
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: "${DOMAIN:?set DOMAIN in .env}"
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddydata:/data]
+    depends_on: [backend, dashboard]
+    restart: unless-stopped
+volumes:
+  dbdata:
+  caddydata:

@@ -1,0 +1,13 @@
+{$DOMAIN} {
+	handle /api/* {
+		reverse_proxy backend:8080 {
+			flush_interval -1
+		}
+	}
+	handle /agent {
+		reverse_proxy backend:8080
+	}
+	handle {
+		reverse_proxy dashboard:3000
+	}
+}
