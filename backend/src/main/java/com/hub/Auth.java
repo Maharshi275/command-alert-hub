@@ -67,6 +67,7 @@ class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/devices/*/commands").hasAnyRole("ADMIN", "OPERATOR")
                 .requestMatchers(HttpMethod.POST, "/api/devices").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/devices/*").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/history").hasRole("ADMIN")
                 .requestMatchers("/api/users/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .oauth2ResourceServer(o -> o.bearerTokenResolver(resolver).jwt(j -> j.jwtAuthenticationConverter(converter)));

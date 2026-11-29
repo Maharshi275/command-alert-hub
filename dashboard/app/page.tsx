@@ -73,7 +73,7 @@ export default function Page() {
   }, []);
 
   const login = (a: Auth) => { localStorage.setItem('hub-auth', JSON.stringify(a)); setNotice(''); setAuth(a); };
-    const logout = useCallback((msg?: unknown) => { localStorage.removeItem('hub-auth'); setAuth(null); setNotice(typeof msg === 'string' ? msg : ''); }, []);
+  const logout = useCallback((msg?: unknown) => { localStorage.removeItem('hub-auth'); setAuth(null); setNotice(typeof msg === 'string' ? msg : ''); }, []);
   const isAdmin = auth?.role === 'ADMIN';
   const canRun = auth?.role !== 'VIEWER';
 
@@ -127,6 +127,7 @@ export default function Page() {
       .then((u) => { setUsers((l) => [...l, u]); form.reset(); setError(''); }));
   };
   const removeUser = (u: User) => confirm(`Delete ${u.username}?`) && guard(call(`/api/users/${u.id}`, { method: 'DELETE' }).then(() => setUsers((l) => l.filter((x) => x.id !== u.id))));
+  const clearHistory = () => confirm('Delete all command history and alerts?') && guard(call('/api/history', { method: 'DELETE' }).then(() => { setCmds([]); setEvents([]); }));
 
   const tabs: ['devices' | 'alerts' | 'users', string][] = [['devices', 'Devices'], ['alerts', 'Alerts'], ...(isAdmin ? [['users', 'Users'] as ['users', string]] : [])];
 
@@ -191,6 +192,7 @@ export default function Page() {
 
         {tab === 'alerts' && (<>
           <h1>Alerts</h1>
+            {isAdmin && <button className="danger" onClick={clearHistory}>Clear history</button>}
           <div className="list">
             {events.length === 0 && <p className="muted">Nothing yet. Scripts can post to /api/ingest with a device token.</p>}
             {events.map((e) => (

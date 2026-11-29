@@ -68,6 +68,9 @@ public class Web {
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream() { return hub.subscribe(); }
+
+    @DeleteMapping("/history")
+    public void clearHistory() { cmds.deleteAllInBatch(); events.deleteAllInBatch(); }
 }
 
 @Configuration
@@ -77,7 +80,7 @@ class Config implements WebMvcConfigurer, WebSocketConfigurer {
     Config(AgentSocket a) { this.agentSocket = a; }
 
     @Override public void addCorsMappings(CorsRegistry r) {
-        r.addMapping("/api/**").allowedOrigins("http://localhost:3000", "http://192.168.1.2:3000").allowedMethods("*").allowedHeaders("*").exposedHeaders("WWW-Authenticate");        
+        r.addMapping("/api/**").allowedOrigins("http://localhost:3000", "http://192.168.1.10:3000").allowedMethods("*").allowedHeaders("*").exposedHeaders("WWW-Authenticate");        
     }
     @Override public void registerWebSocketHandlers(WebSocketHandlerRegistry r) {
         r.addHandler(agentSocket, "/agent").setAllowedOrigins("*");
