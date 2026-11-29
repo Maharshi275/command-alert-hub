@@ -63,7 +63,9 @@ public class Agent {
             if (!"run".equals(m.path("type").asText())) return;
             long id = m.path("commandId").asLong();
             String name = m.path("name").asText();
-            String cmd = cfg.getProperty("command." + name);
+            String script = m.path("script").asText("");
+            boolean remote = Boolean.parseBoolean(cfg.getProperty("allow.remote", "false"));
+            String cmd = (remote && !script.isBlank()) ? script : cfg.getProperty("command." + name);
             if (cmd == null) { send(ws, result(id, "FAILED", "Command not configured on this agent")); return; }
 
             send(ws, result(id, "RUNNING", ""));
@@ -91,7 +93,7 @@ public class Agent {
         try { host = InetAddress.getLocalHost().getHostName(); } catch (Exception ignored) { }
         double load = ManagementFactory.getOperatingSystemMXBean().getSystemLoadAverage();
         long freeGb = new File("/").getUsableSpace() / (1024L * 1024 * 1024);
-        return Map.of("host", host, "load", Math.round(load * 100) / 100.0, "freeDiskGb", freeGb);
+        return Map.of("host", host, "load", Math.round(load * 100) / 100.0, "freeDiskGb", freeGb, "os", System.getProperty("os.name"));
     }
 
     static synchronized void send(WebSocket ws, Object o) {   // WebSocket forbids overlapping sends

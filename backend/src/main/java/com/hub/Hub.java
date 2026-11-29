@@ -27,10 +27,11 @@ public class Hub {
     private final ObjectMapper om;
     private final Map<Long, WebSocketSession> sessions = new ConcurrentHashMap<>();
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+    private final Repos.Defs defs;
     @Value("${hub.webhook-url:}") private String webhook;
 
-    public Hub(Repos.Devices d, Repos.Cmds c, Repos.Events e, ObjectMapper om) {
-        this.devices = d; this.cmds = c; this.events = e; this.om = om;
+    public Hub(Repos.Devices d, Repos.Cmds c, Repos.Events e, Repos.Defs defs, ObjectMapper om) {
+        this.devices = d; this.cmds = c; this.events = e; this.defs = defs; this.om = om;
     }
 
     // ---- dashboard live stream (SSE) ----
@@ -54,10 +55,11 @@ public class Hub {
         push("logout", Map.of("username", username, "keep", keepSid, "reason", reason));
     }
     // ---- commands ----
-    public Domain.Cmd submit(Long deviceId, String name, String user) {
+    public Domain.Cmd submit(Long deviceId, String name, String user, boolean admin) {
         var d = devices.findById(deviceId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        boolean allowed = Arrays.stream(d.allowedCommands.split(",")).map(String::trim).anyMatch(name::equals);
-        if (!allowed) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Command is not whitelisted for this device");
+        var def = defs.findByDeviceIdAndName(deviceId, name)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "This command does not exist on this device"));
+        if (!admin && !def.operatorCanRun) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role is not allowed to run this command");
         var c = new Domain.Cmd();
         c.deviceId = deviceId; c.name = name; c.requestedBy = user; c.queuedAt = Instant.now();
         c = cmds.save(c);
@@ -71,7 +73,8 @@ public class Hub {
         var s = sessions.get(d.id);
         if (s == null || !s.isOpen()) return;                 // stays QUEUED until the agent reconnects
         try {
-            String json = om.writeValueAsString(Map.of("type", "run", "commandId", c.id, "name", c.name));
+            String script = defs.findByDeviceIdAndName(d.id, c.name).map(x -> x.script).orElse("");
+            String json = om.writeValueAsString(Map.of("type", "run", "commandId", c.id, "name", c.name, "script", script));
             synchronized (s) { s.sendMessage(new TextMessage(json)); }
             c.status = "DELIVERED"; c.deliveredAt = Instant.now();
             cmds.save(c); push("command", c);

@@ -14,6 +14,7 @@ public class Domain {
         @JsonIgnore @Column(unique = true) public String token;
         public String allowedCommands = "";          // CSV whitelist, owned by the hub
         public boolean online;
+        public String mac;                           // for Wake-on-LAN
         public Instant lastSeen;
         @Column(length = 1000) public String lastStats;
     }
@@ -45,5 +46,17 @@ public class Domain {
         @JsonIgnore public String passwordHash;
         public String role;   
         @JsonIgnore public String sessionId;         // the one active login for this user                       // ADMIN | OPERATOR | VIEWER
+    }
+
+    @Entity @Table(name = "hub_cmddef")
+    public static class CmdDef {
+        @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
+        public Long deviceId;
+        public String name;
+        @Column(length = 500) public String description;
+        @Column(length = 2000) public String script;           // the real command
+        @Column(length = 2000) public String expectedOutput;   // example shown before running
+        public boolean viewerVisible = true;
+        public boolean operatorCanRun = true;
     }
 }

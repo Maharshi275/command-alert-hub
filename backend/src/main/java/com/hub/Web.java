@@ -26,7 +26,7 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 @RestController
 @RequestMapping("/api")
 public class Web {
-    public record NewDevice(String name, String allowedCommands) { }
+    public record NewDevice(String name, String allowedCommands, String mac) { }
     public record Run(String name) { }
     public record Ingest(String severity, String message) { }
 
@@ -43,6 +43,7 @@ public class Web {
     public Map<String, Object> addDevice(@RequestBody NewDevice b) {
         var d = new Domain.Device();
         d.name = b.name();
+        d.mac = b.mac();
         d.allowedCommands = Arrays.stream(Optional.ofNullable(b.allowedCommands()).orElse("").split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).reduce((x, y) -> x + "," + y).orElse("");
         d.token = UUID.randomUUID().toString().replace("-", "");
@@ -51,7 +52,10 @@ public class Web {
     }
 
     @PostMapping("/devices/{id}/commands")
-    public Domain.Cmd run(@PathVariable Long id, @RequestBody Run b, Authentication auth) { return hub.submit(id, b.name(), auth.getName()); }
+    public Domain.Cmd run(@PathVariable Long id, @RequestBody Run b, Authentication auth) {
+        boolean admin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        return hub.submit(id, b.name(), auth.getName(), admin);
+    }
 
     @DeleteMapping("/devices/{id}")
     public void deleteDevice(@PathVariable Long id) { devices.deleteById(id); }

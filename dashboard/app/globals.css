@@ -57,3 +57,27 @@ pre { max-height: 160px; }
 .form { display: flex; gap: 8px; flex-wrap: wrap; }
 .form input { flex: 1 1 160px; }
 .notice { border: 1px solid var(--warn); color: var(--warn); border-radius: 6px; padding: 8px 10px; font-size: .875rem; }
+textarea { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; color: inherit; font: inherit; width: 100%; min-height: 64px; margin: 6px 0; }
+input { margin: 2px 0; }
+details.cmd { border-top: 1px solid var(--line); padding: 8px 0; }
+details.cmd summary { cursor: pointer; }
+.cmds { margin-top: 10px; }
+.cmdrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
+.tip { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: help; outline-offset: 4px; }
+.cname { font-family: var(--mono), monospace; font-size: .9rem; }
+.info { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--muted); color: var(--muted); font-size: .7rem; display: inline-flex; align-items: center; justify-content: center; }
+.tip-body { display: none; position: absolute; left: 0; top: 100%; z-index: 20; width: min(360px, calc(100vw - 48px)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-size: .875rem; cursor: default; }
+.tip:hover .tip-body, .tip:focus .tip-body, .tip:focus-within .tip-body { display: block; }
+.tip-body b { display: block; font-size: .75rem; color: var(--muted); margin-top: 8px; font-weight: 500; }
+.tip-body b:first-child { margin-top: 0; }
+.tip-body p { margin: 2px 0 0; }
+.tip-body pre { margin: 2px 0 0; max-height: 120px; }
+.chip { font-size: .7rem; padding: 0 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.chip.SUCCESS { color: var(--ok); border-color: var(--ok); }
+.chip.FAILED { color: var(--bad); border-color: var(--bad); }
+.chip.QUEUED, .chip.DELIVERED, .chip.RUNNING { color: var(--warn); border-color: var(--warn); }
+.form-card label { display: block; font-size: .8rem; color: var(--muted); margin-top: 10px; }
+.form-card label input, .form-card label textarea { display: block; width: 100%; color: var(--ink); margin-top: 2px; }
+.form-card label.chk { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: .9rem; }
+.form-card label.chk input { width: auto; margin: 0; }
+.step { margin-top: 14px; } 

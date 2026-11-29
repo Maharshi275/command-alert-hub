@@ -18,4 +18,7 @@ public interface Repos {
     interface Users extends JpaRepository<Domain.User, Long> {
         Optional<Domain.User> findByUsername(String username);
     }
+    interface Defs extends JpaRepository<Domain.CmdDef, Long> {
+        Optional<Domain.CmdDef> findByDeviceIdAndName(Long deviceId, String name);
+    }
 }
